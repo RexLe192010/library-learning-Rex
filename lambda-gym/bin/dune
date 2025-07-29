@@ -1,0 +1,6 @@
+(executable
+ (name        main)               ;; picks up main.ml
+ (public_name lambda_gym_runner)      ;; optional
+ (modules     main)               ;; ← only main.ml
+ (libraries   lambda_gym sexplib)
+ (preprocess  (pps ppx_sexp_conv)))
