@@ -44,3 +44,31 @@ const char* py_parallel_hello_c(const char* dummy) {
     value result = caml_callback(*func, arg1);
     CAMLreturnT(const char*, String_val(result));
 }
+
+__attribute__((visibility("default")))
+const char* py_type_check_c(const char* expr_str) {
+    static const value *func = NULL;
+    if (func == NULL) {
+        func = caml_named_value("py_type_check");
+    }
+    if (func == NULL) return "OCaml function not found";
+    CAMLparam0();
+    CAMLlocal1(arg1);
+    arg1 = caml_copy_string(expr_str);
+    value result = caml_callback(*func, arg1);
+    CAMLreturnT(const char*, String_val(result));
+}
+
+__attribute__((visibility("default")))
+const char* py_parallel_type_check_c(const char* expr_strings) {
+    static const value *func = NULL;
+    if (func == NULL) {
+        func = caml_named_value("py_parallel_type_check");
+    }
+    if (func == NULL) return "OCaml function not found";
+    CAMLparam0();
+    CAMLlocal1(arg1);
+    arg1 = caml_copy_string(expr_strings);
+    value result = caml_callback(*func, arg1);
+    CAMLreturnT(const char*, String_val(result));
+}

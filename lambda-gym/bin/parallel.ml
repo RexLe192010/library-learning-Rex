@@ -1,4 +1,5 @@
 open Domainslib
+open Prover
 
 let pool : Task.pool option ref = ref None
 
@@ -49,6 +50,70 @@ let parallel_hello () =
         Task.parallel_for p ~start:0 ~finish:10 ~body:say_hello);
       String.concat ";" (Array.to_list results)
 
+(* Type checker wrapper that takes a string and returns error message + reward *)
+let type_check_string (expr_str : string) : string * float =
+  try
+    (* Parse the expresssion string to AST *)
+    let expr_trimmed = String.trim expr_str in
+    let expr = (
+      match expr_trimmed with
+      | "" -> failwith "Empty expression"
+      | "unit" -> Unit
+      | "id" -> Var "id"
+      | s when String.for_all (function 'a'..'z' | 'A'..'Z' | '0'..'9' | '_' -> true | _ -> false) s ->
+          Var s
+      | _ -> failwith ("Cannot parse: " ^ expr_trimmed)
+    ) in
+
+    (* Type check the expression *)
+    let result_type = type_check Library.env expr in
+    let type_str = pp_typ result_type in
+    ("SUCCESS: " ^ expr_str ^ " : " ^ type_str, 1.0)
+  with
+  | Type_error msg ->
+      ("TYPE_ERROR: " ^ msg, 0.0)
+  | Failure msg ->
+      ("PARSE_ERROR: " ^ msg, 0.0)
+  | _ ->
+      ("UNKNOWN_ERROR", 0.0)
+
+
+(* Parallel type checker that processes a batch of expression strings *)
+let parallel_type_check (expr_list : string list) : string =
+  match !pool with
+  | None -> failwith "Pool not initialized"
+  | Some p ->
+      let expr_array = Array.of_list expr_list in
+      let results = Array.make (Array.length expr_array) "" in
+      
+      let check_expr i =
+        let expr_str = expr_array.(i) in
+        let message, reward = type_check_string expr_str in
+        results.(i) <- Printf.sprintf "{\"expr\": \"%s\", \"message\": \"%s\", \"reward\": %.1f, \"index\": %d}" 
+                         expr_str message reward i
+      in
+      
+      Task.run p (fun () ->
+        Task.parallel_for p ~start:0 ~finish:(Array.length expr_array - 1) ~body:check_expr);
+      
+      (* Format as detailed JSON-like structure *)
+      let formatted_results = String.concat ",\n  " (Array.to_list results) in
+      Printf.sprintf "{\n  \"batch_size\": %d,\n  \"results\": [\n  %s\n  ]\n}" 
+        (Array.length expr_array) formatted_results
+
+(* Python interface for single type checker *)
+let py_type_check (expr_str : string) : string =
+  let message, reward = type_check_string expr_str in
+  Printf.sprintf "(%s, %.1f)" message reward
+
+(* Python interface for parallel type checker *)
+let py_parallel_type_check (expr_strings : string) : string =
+  (* Parse the input string as a simple comma-separated list *)
+  let expr_list = String.split_on_char ',' expr_strings 
+                  |> List.map String.trim 
+                  |> List.filter (fun s -> s <> "") in
+  parallel_type_check expr_list
+
 (* Python interface for parallel_hello *)
 let py_parallel_hello () =
   parallel_hello ()
@@ -58,3 +123,6 @@ let () = Callback.register "py_setup_pool" setup_pool
 let () = Callback.register "py_teardown_pool" teardown_pool
 (* Register the function with Python *)
 let () = Callback.register "py_parallel_hello" py_parallel_hello
+(* Register the type checker functions *)
+let () = Callback.register "py_type_check" py_type_check
+let () = Callback.register "py_parallel_type_check" py_parallel_type_check
