@@ -1,1 +1,11 @@
 /target
+*.exe
+_build/
+*.o
+*.cm[iox]
+*.cmi
+*.cmo
+*.cmt
+*.annot
+*.install
+*.opam
