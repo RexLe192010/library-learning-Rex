@@ -89,17 +89,15 @@ let parallel_type_check (expr_list : string list) : string =
       let check_expr i =
         let expr_str = expr_array.(i) in
         let message, reward = type_check_string expr_str in
-        results.(i) <- Printf.sprintf "{\"expr\": \"%s\", \"message\": \"%s\", \"reward\": %.1f, \"index\": %d}" 
-                         expr_str message reward i
+        results.(i) <- Printf.sprintf "(%s, %.1f)" message reward
       in
       
       Task.run p (fun () ->
         Task.parallel_for p ~start:0 ~finish:(Array.length expr_array - 1) ~body:check_expr);
       
       (* Format as detailed JSON-like structure *)
-      let formatted_results = String.concat ",\n  " (Array.to_list results) in
-      Printf.sprintf "{\n  \"batch_size\": %d,\n  \"results\": [\n  %s\n  ]\n}" 
-        (Array.length expr_array) formatted_results
+      let formatted_results = String.concat ";" (Array.to_list results) in
+  formatted_results
 
 (* Python interface for single type checker *)
 let py_type_check (expr_str : string) : string =
@@ -117,6 +115,8 @@ let py_parallel_type_check (expr_strings : string) : string =
 (* Python interface for parallel_hello *)
 let py_parallel_hello () =
   parallel_hello ()
+
+
 
 (* Register the setup and teardown functions with Python *)
 let () = Callback.register "py_setup_pool" setup_pool

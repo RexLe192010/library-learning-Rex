@@ -35,6 +35,8 @@ python3 py/test_parallel.py
 
 
 ## Parallel type-checker FFI compilation
+cd lambda-gym
+
 dune clean
 
 gcc -I$(ocamlc -where) -fPIC -c -o bin/parallel_stubs.o bin/parallel_stubs.c
@@ -56,4 +58,4 @@ gcc -shared -o bin/parallel_ffi.so \
   $(ocamlc -where)/libthreads.a \
   -lm -ldl
 
-python3 py/test_parallel.py
+python3 py/lambdaGym.py
