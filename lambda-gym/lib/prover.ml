@@ -1,9 +1,10 @@
 (*--------------------------------------------------------------------*
    prover.ml  -  Hindley-Milner type theory.
    intuitionistic, prenex‑rank‑1, second‑order propositional logic with
-   sums, products, unit, void and arrows.
+   sums (disjunction), products (conjunction), unit (true/top), void (false/bottom) and implication.
  *--------------------------------------------------------------------*)
 
+open Sexplib.Std
 open Printf
 [@@@ocamlformat "disable"]
 
@@ -496,4 +497,46 @@ module Generator = struct
            Some term
          with Type_error _ ->
            None)
+end
+
+(*────────────────────── Check all lemmas (assuming topologically sorted) ────────────────────────────*)
+type prover_definition = {
+  name : string;
+  params : (string * typ) list;
+  return_type : typ;
+  body : expr;
+}
+module LibraryChecker = struct
+  let check_definitions (definitions : prover_definition list) : (env, string) result =
+    try
+      let env = ref Library.env in
+      
+      List.iter (fun def ->
+        (* For a definition with parameters, we need to construct a function type *)
+        let function_type = 
+          List.fold_right 
+            (fun (_, param_type) acc -> TArrow (param_type, acc))
+            def.params
+            def.return_type
+        in
+        
+        (* Construct the function body by wrapping in lambdas for each parameter *)
+        let function_body = 
+          List.fold_right
+            (fun (param_name, param_type) acc -> Lam (param_name, param_type, acc))
+            def.params
+            def.body
+        in
+        
+        (* Type check the complete function *)
+        let inferred_type = type_check !env function_body in
+        let _ = unify_or_error inferred_type function_type in
+        
+        (* Add the function to the environment *)
+        env := (def.name, function_type) :: !env
+      ) definitions;
+      
+      Ok !env
+      
+    with Type_error msg -> Error msg
 end

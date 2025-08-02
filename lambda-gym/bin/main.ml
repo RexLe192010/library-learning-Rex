@@ -5,20 +5,30 @@
 open Printf
 open Lambda_gym.Ast
 open Lambda_gym.Parser
-open Lambda_gym.Prover          (* adjust the path if the compiled module lives elsewhere *)
+open Lambda_gym.Prover
+
+(* 1 — Construct a tiny "program" AST in code *)
+let swap : definition =
+  {
+    def_name = "swap";
+    def_params = [("p", TAnd (TAtom "P", TAtom "Q"))];
+    def_return = TAnd (TAtom "Q", TAtom "P");
+    def_body =
+      (* (snd p, fst p) *)
+      EAndIntro (
+        EAndElimRight (EVar "p"),  (* Q *)
+        EAndElimLeft  (EVar "p")   (* P *)
+      );
+  }
+
+let ast : program =
+  {
+    definitions = [swap];
+  }
 
 let () =
-  (* 1 — Construct a tiny "program" value in code *)
-  let built_prog : program =
-    { definitions = []          (* no definitions *)
-    ; main_expr   = EInt 123    (* just the literal 123 *)
-    }
-  in
-
   (* Pretty‑print its s‑expression representation *)
-  let sexp_str =
-    Sexplib.Sexp.to_string_hum (sexp_of_program built_prog)
-  in
+  let sexp_str = ast_to_string ast in
   printf ">>> Generated example S‑exp:\n%s\n\n" sexp_str;
 
   (* 2 — Parse that same string back *)
@@ -27,8 +37,7 @@ let () =
       prerr_endline ("❌ Parse error: " ^ Printexc.to_string ex);
       exit 1
   | Ok prog ->
-      printf "✅ Parsed back to AST: %s\n\n"
-        (Sexplib.Sexp.to_string_hum (sexp_of_program prog));
+      printf "✅ Parsed back to AST: %s\n\n" (ast_to_string (ast_of_prover_defs prog));
 
       (* 3 — Exercise the STLC theorem prover *)
       print_endline "STLC Theorem Prover – Exhaustive Search";
