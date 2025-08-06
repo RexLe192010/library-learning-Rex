@@ -1,7 +1,7 @@
 (*--------------------------------------------------------------------*
    prover.ml  -  Hindley-Milner type theory.
    intuitionistic, prenex‑rank‑1, second‑order propositional logic with
-   sums (disjunction), products (conjunction), unit (true/top), void (false/bottom) and implication.
+   sum (disjunction), product (conjunction), unit (true/top), void (false/bottom) and arrow (implication).
  *--------------------------------------------------------------------*)
 
 open Sexplib.Std
@@ -303,52 +303,58 @@ let rec type_check gamma e =
     type_error "Abort (⊥‑elimination) is not permitted in this kernel"
 
 (*──────────────────── Polymorphic combinator library ───────────────*)
+type definition = {
+  name : string;
+  typ : typ;
+  body : expr;
+}
 
-module Library = struct
-  let id_name = "id"
-  let id_type = TForall("A", TArrow (TVar "A", TVar "A"))
+type library = definition list
+type type_env = (string * typ) list
+(* type value_env = (string * value) list *)
+
+let primitives : library = [
+  { name = "id";
+    typ = TForall("A", TArrow(TVar "A", TVar "A"));
+    body = Lam("x", TVar "A", Var "x") };
+
+  { name = "mp";
+    typ = TForall("A", TForall("B", 
+            TArrow(TArrow(TVar "A", TVar "B"), 
+                   TArrow(TVar "A", TVar "B"))));
+    body = Lam("f", TArrow(TVar "A", TVar "B"), 
+             Lam("x", TVar "A", App(Var "f", Var "x"))) };
   
-  let mp_name = "mp"  
-  let mp_type = TForall("A", TForall("B", 
-                  TArrow (TArrow (TVar "A", TVar "B"), 
-                         TArrow (TVar "A", TVar "B"))))
+  { name = "const";
+    typ = TForall("A", TForall("B", 
+            TArrow(TVar "A", TArrow(TVar "B", TVar "A"))));
+    body = Lam("x", TVar "A", Lam("y", TVar "B", Var "x")) };
   
-  let comp_name = "comp"
-  let comp_type = TForall("A", TForall("B", TForall("C",
-                    TArrow (TArrow (TVar "A", TVar "B"),
-                           TArrow (TArrow (TVar "B", TVar "C"),
-                                  TArrow (TVar "A", TVar "C"))))))
+  { name = "pair_intro";
+    typ = TForall("A", TForall("B",
+            TArrow(TVar "A", TArrow(TVar "B", TProd(TVar "A", TVar "B")))));
+    body = Lam("x", TVar "A", Lam("y", TVar "B", Pair(Var "x", Var "y"))) };
   
-  let const_name = "const"
-  let const_type = TForall("A", TForall("B", 
-                     TArrow (TVar "A", TArrow (TVar "B", TVar "A"))))
+  { name = "pair_elim_left";
+    typ = TForall("A", TForall("B",
+            TArrow(TProd(TVar "A", TVar "B"), TVar "A")));
+    body = Lam("p", TProd(TVar "A", TVar "B"), Fst(Var "p")) };
   
-  let pair_intro_name = "pair_intro"
-  let pair_intro_type = TForall("A", TForall("B",
-                          TArrow (TVar "A", TArrow (TVar "B", TProd (TVar "A", TVar "B")))))
+  { name = "pair_elim_right";
+    typ = TForall("A", TForall("B",
+            TArrow(TProd(TVar "A", TVar "B"), TVar "B")));
+    body = Lam("p", TProd(TVar "A", TVar "B"), Snd(Var "p")) };
   
-  let pair_elim_left_name = "pair_elim_left"
-  let pair_elim_left_type = TForall("A", TForall("B",
-                              TArrow (TProd (TVar "A", TVar "B"), TVar "A")))
-  
-  let pair_elim_right_name = "pair_elim_right"
-  let pair_elim_right_type = TForall("A", TForall("B",
-                               TArrow (TProd (TVar "A", TVar "B"), TVar "B")))
-  
-  let unit_intro_name = "unit_intro"
-  let unit_intro_type = TUnit
-  
-  let env : env =
-    [ id_name, id_type
-    ; mp_name, mp_type
-    ; comp_name, comp_type
-    ; const_name, const_type
-    ; pair_intro_name, pair_intro_type
-    ; pair_elim_left_name, pair_elim_left_type
-    ; pair_elim_right_name, pair_elim_right_type
-    ; unit_intro_name, unit_intro_type
-    ]
-end
+  { name = "unit_intro";
+    typ = TUnit;
+    body = Unit };
+]
+
+let library_to_type_env (lib : library) : type_env =
+  List.map (fun def -> (def.name, def.typ)) lib
+
+let lookup_definition (lib : library) (name : string) : definition option =
+  List.find_opt (fun def -> def.name = name) lib
 
 (*────────────────────── Proof enumeration ────────────────────────────*)
 
@@ -383,18 +389,19 @@ module Generator = struct
     let seen   = ref S.empty in
     let results= ref [] in
     let q      = Queue.create () in
+    let type_env = library_to_type_env primitives in
 
     (* Start with library primitives *)
     List.iter (fun (n,ty) ->
       Queue.push {term=Var n; term_ty=ty; size=1; term_string=n} q;
-      seen := S.add n !seen) Library.env;
+      seen := S.add n !seen) type_env;
 
     (* Add unit constructor *)
     Queue.push {term=Unit; term_ty=TUnit; size=1; term_string="()"} q;
 
     let try_add t =
       try
-        let ty = type_check Library.env t in
+        let ty = type_check type_env t in
         let sz = size_of_expr t in
         let code = pp_expr t in
         if sz <= max_size && not (S.mem code !seen) then begin
@@ -458,7 +465,7 @@ module Generator = struct
           try_add (Inr(cur.term, TSum(atom, cur.term_ty)))
         ) [atom_p; atom_q; atom_r]
       end;
-      
+
       (* Case analysis - only for sum types *)
       (match cur.term_ty with
        | TSum(_,_) ->
@@ -499,44 +506,18 @@ module Generator = struct
            None)
 end
 
-(*────────────────────── Check all lemmas (assuming topologically sorted) ────────────────────────────*)
-type prover_definition = {
-  name : string;
-  params : (string * typ) list;
-  return_type : typ;
-  body : expr;
-}
-module LibraryChecker = struct
-  let check_definitions (definitions : prover_definition list) : (env, string) result =
+let check_definitions (lib : library) (defs : definition list) : (library, string) result =
     try
-      let env = ref Library.env in
-      
+      let local_lib = ref lib in  (* Local mutable copy *)
       List.iter (fun def ->
-        (* For a definition with parameters, we need to construct a function type *)
-        let function_type = 
-          List.fold_right 
-            (fun (_, param_type) acc -> TArrow (param_type, acc))
-            def.params
-            def.return_type
-        in
-        
-        (* Construct the function body by wrapping in lambdas for each parameter *)
-        let function_body = 
-          List.fold_right
-            (fun (param_name, param_type) acc -> Lam (param_name, param_type, acc))
-            def.params
-            def.body
-        in
-        
-        (* Type check the complete function *)
-        let inferred_type = type_check !env function_body in
-        let _ = unify_or_error inferred_type function_type in
-        
-        (* Add the function to the environment *)
-        env := (def.name, function_type) :: !env
-      ) definitions;
-      
-      Ok !env
-      
+        let inferred = type_check (library_to_type_env !local_lib) def.body in
+
+        let check_type = match def.typ with
+          | TForall _ -> fresh_instance def.typ
+          | t -> t in
+
+        let _ = unify_or_error inferred check_type in
+        local_lib := def :: !local_lib  (* Mutate local copy *)
+      ) defs;
+      Ok !local_lib
     with Type_error msg -> Error msg
-end

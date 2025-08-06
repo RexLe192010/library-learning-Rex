@@ -7,7 +7,7 @@ let rec ast_typ_to_prover_typ : Ast.typ -> Prover.typ = function
   | Ast.TAtom s -> Prover.TAtom s
   | Ast.TImplies (a, b) -> 
       Prover.TArrow (ast_typ_to_prover_typ a, ast_typ_to_prover_typ b)
-  | Ast.TAnd (a, b) -> 
+  | Ast.TAnd (a, b) ->
       Prover.TProd (ast_typ_to_prover_typ a, ast_typ_to_prover_typ b)
   | Ast.TOr (a, b) -> 
       Prover.TSum (ast_typ_to_prover_typ a, ast_typ_to_prover_typ b)
@@ -45,19 +45,18 @@ let rec ast_expr_to_prover_expr : Ast.expr -> Prover.expr = function
                   ast_expr_to_prover_expr e1, 
                   ast_expr_to_prover_expr e2)
 
-let convert_definition (def : Ast.definition) : Prover.prover_definition = {
+let convert_definition (def : Ast.definition) : Prover.definition = {
   name = def.def_name;
-  params = List.map (fun (x, t) -> (x, ast_typ_to_prover_typ t)) def.def_params;
-  return_type = ast_typ_to_prover_typ def.def_return;
+  typ = ast_typ_to_prover_typ def.def_type;
   body = ast_expr_to_prover_expr def.def_body;
 }
 
 (* Convert entire program *)
-let convert_program (prog : Ast.program) : Prover.prover_definition list =
+let convert_program (prog : Ast.program) : Prover.definition list =
   List.map convert_definition prog.definitions
 
 (* Main parsing function *)
-let parse_program (s : string) : (Prover.prover_definition list, exn) result =
+let parse_program (s : string) : (Prover.definition list, exn) result =
   try 
     let ast_program = s |> Sexp.of_string |> Ast.program_of_sexp in
     Ok (convert_program ast_program)
@@ -65,16 +64,16 @@ let parse_program (s : string) : (Prover.prover_definition list, exn) result =
 
 (************** Reverse parsing (prover data structure -> ast data structure -> string) **************)
 let rec prover_typ_to_ast_typ : Prover.typ -> Ast.typ = function
-  | Prover.TVar a -> TVar a
-  | Prover.TAtom p -> TAtom p
+  | Prover.TVar a -> Ast.TVar a
+  | Prover.TAtom p -> Ast.TAtom p
   | Prover.TArrow (a, b) ->
       TImplies (prover_typ_to_ast_typ a, prover_typ_to_ast_typ b)
   | Prover.TProd (a, b) ->
       TAnd (prover_typ_to_ast_typ a, prover_typ_to_ast_typ b)
   | Prover.TSum (a, b) ->
       TOr (prover_typ_to_ast_typ a, prover_typ_to_ast_typ b)
-  | Prover.TUnit -> TTop
-  | Prover.TVoid -> TBot
+  | Prover.TUnit -> Ast.TTop
+  | Prover.TVoid -> Ast.TBot
   | Prover.TForall (v, t) ->
       TForall (v, prover_typ_to_ast_typ t)
 
@@ -82,40 +81,40 @@ let rec prover_typ_to_ast_typ : Prover.typ -> Ast.typ = function
 let rec prover_expr_to_ast_expr : Prover.expr -> Ast.expr = function
   | Prover.Var x -> EVar x
   | Prover.Lam (x, t, body) ->
-      EImplyIntro (x, prover_typ_to_ast_typ t, prover_expr_to_ast_expr body)
+      Ast.EImplyIntro (x, prover_typ_to_ast_typ t, prover_expr_to_ast_expr body)
   | Prover.App (f, a) ->
-      EImplyElim (prover_expr_to_ast_expr f, prover_expr_to_ast_expr a)
+      Ast.EImplyElim (prover_expr_to_ast_expr f, prover_expr_to_ast_expr a)
   | Prover.Pair (e1, e2) ->
-      EAndIntro (prover_expr_to_ast_expr e1, prover_expr_to_ast_expr e2)
+      Ast.EAndIntro (prover_expr_to_ast_expr e1, prover_expr_to_ast_expr e2)
   | Prover.Fst e ->
-      EAndElimLeft (prover_expr_to_ast_expr e)
+      Ast.EAndElimLeft (prover_expr_to_ast_expr e)
   | Prover.Snd e ->
-      EAndElimRight (prover_expr_to_ast_expr e)
+      Ast.EAndElimRight (prover_expr_to_ast_expr e)
   | Prover.Inl (e, t) ->
-      EOrIntroLeft (prover_expr_to_ast_expr e, prover_typ_to_ast_typ t)
+      Ast.EOrIntroLeft (prover_expr_to_ast_expr e, prover_typ_to_ast_typ t)
   | Prover.Inr (e, t) ->
-      EOrIntroRight (prover_typ_to_ast_typ t, prover_expr_to_ast_expr e)
+      Ast.EOrIntroRight (prover_typ_to_ast_typ t, prover_expr_to_ast_expr e)
   | Prover.Case (c, (x, e1), (y, e2)) ->
-      EOrElim (prover_expr_to_ast_expr c,
-               (x, prover_expr_to_ast_expr e1),
-               (y, prover_expr_to_ast_expr e2))
-  | Prover.Unit -> ETopIntro
+      Ast.EOrElim (prover_expr_to_ast_expr c,
+                  (x, prover_expr_to_ast_expr e1),
+                  (y, prover_expr_to_ast_expr e2))
+  | Prover.Unit -> Ast.ETopIntro
   | Prover.Abort (e, t) ->
-      EBottomElim (prover_expr_to_ast_expr e, prover_typ_to_ast_typ t)
+      Ast.EBottomElim (prover_expr_to_ast_expr e, prover_typ_to_ast_typ t)
   | Prover.Let (x, t, e1, e2) ->
-      ELet (x, prover_typ_to_ast_typ t,
-            prover_expr_to_ast_expr e1,
-            prover_expr_to_ast_expr e2)
+      Ast.ELet (x, prover_typ_to_ast_typ t,
+                prover_expr_to_ast_expr e1,
+                prover_expr_to_ast_expr e2)
 
-(* 3. Convert a single prover_definition to surface definition *)
-let convert_prover_definition (def : Prover.prover_definition) : Ast.definition =
-  let params = List.map (fun (x, t) -> (x, prover_typ_to_ast_typ t)) def.params in
-  let return_type = prover_typ_to_ast_typ def.return_type in
-  let body = prover_expr_to_ast_expr def.body in
-  { def_name = def.name; def_params = params; def_return = return_type; def_body = body }
+(* 3. Convert a single prover definition to surface definition *)
+let convert_prover_definition (def : Prover.definition) : Ast.definition = {
+  def_name = def.name;
+  def_type = prover_typ_to_ast_typ def.typ;
+  def_body = prover_expr_to_ast_expr def.body;
+}
 
 (* 4. Convert entire list into program *)
-let ast_of_prover_defs (defs : Prover.prover_definition list) : Ast.program =
+let ast_of_prover_defs (defs : Prover.definition list) : Ast.program =
   let definitions = List.map convert_prover_definition defs in
   { definitions }
 

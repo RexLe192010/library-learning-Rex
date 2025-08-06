@@ -1,0 +1,62 @@
+(lang dune 3.19)
+(name lambda_gym)
+(sections (lib .) (libexec .) (bin ../../bin) (doc ../../doc/lambda_gym))
+(files
+ (lib
+  (META
+   ast.ml
+   dune-package
+   lambda_gym.a
+   lambda_gym.cma
+   lambda_gym.cmi
+   lambda_gym.cmt
+   lambda_gym.cmx
+   lambda_gym.cmxa
+   lambda_gym.ml
+   lambda_gym__Ast.cmi
+   lambda_gym__Ast.cmt
+   lambda_gym__Ast.cmx
+   lambda_gym__Parser.cmi
+   lambda_gym__Parser.cmt
+   lambda_gym__Parser.cmx
+   lambda_gym__Prover.cmi
+   lambda_gym__Prover.cmt
+   lambda_gym__Prover.cmx
+   opam
+   parser.ml
+   prover.ml))
+ (libexec (lambda_gym.cmxs))
+ (bin (lambda_gym_runner))
+ (doc (README.md)))
+(library
+ (name lambda_gym)
+ (kind normal)
+ (archives (byte lambda_gym.cma) (native lambda_gym.cmxa))
+ (plugins (byte lambda_gym.cma) (native lambda_gym.cmxs))
+ (native_archives lambda_gym.a)
+ (requires sexplib ppx_sexp_conv ppx_sexp_conv.runtime-lib sexplib0)
+ (main_module_name Lambda_gym)
+ (modes byte native)
+ (modules
+  (wrapped
+   (group
+    (alias
+     (obj_name lambda_gym)
+     (visibility public)
+     (kind alias)
+     (source (path Lambda_gym) (impl (path lambda_gym.ml-gen))))
+    (name Lambda_gym)
+    (modules
+     (module
+      (obj_name lambda_gym__Ast)
+      (visibility public)
+      (source (path Ast) (impl (path ast.ml))))
+     (module
+      (obj_name lambda_gym__Parser)
+      (visibility public)
+      (source (path Parser) (impl (path parser.ml))))
+     (module
+      (obj_name lambda_gym__Prover)
+      (visibility public)
+      (source (path Prover) (impl (path prover.ml))))))
+   (wrapped true))))

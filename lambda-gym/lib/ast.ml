@@ -29,8 +29,7 @@ type expr =
 
 type definition = {
   def_name      : string;
-  def_params    : (string * typ) list;
-  def_return    : typ;
+  def_type    : typ;
   def_body      : expr;
 } [@@deriving sexp]
 

@@ -1,0 +1,6 @@
+description = ""
+requires = "ppx_sexp_conv ppx_sexp_conv.runtime-lib sexplib sexplib0"
+archive(byte) = "lambda_gym.cma"
+archive(native) = "lambda_gym.cmxa"
+plugin(byte) = "lambda_gym.cma"
+plugin(native) = "lambda_gym.cmxs"

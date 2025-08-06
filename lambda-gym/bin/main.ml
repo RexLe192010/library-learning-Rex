@@ -8,16 +8,17 @@ open Lambda_gym.Parser
 open Lambda_gym.Prover
 
 (* 1 — Construct a tiny "program" AST in code *)
-let swap : definition =
+let swap : Lambda_gym.Ast.definition =
   {
     def_name = "swap";
-    def_params = [("p", TAnd (TAtom "P", TAtom "Q"))];
-    def_return = TAnd (TAtom "Q", TAtom "P");
+    def_type = TImplies (TAnd (TAtom "P", TAtom "Q"), TAnd (TAtom "Q", TAtom "P"));
     def_body =
-      (* (snd p, fst p) *)
-      EAndIntro (
-        EAndElimRight (EVar "p"),  (* Q *)
-        EAndElimLeft  (EVar "p")   (* P *)
+      (* λp:P∧Q. (snd p, fst p) *)
+      EImplyIntro ("h", TAnd (TAtom "P", TAtom "Q"),
+        EAndIntro (
+          EAndElimRight (EVar "h"),  (* Q *)
+          EAndElimLeft  (EVar "h")   (* P *)
+        )
       );
   }
 
@@ -38,6 +39,25 @@ let () =
       exit 1
   | Ok prog ->
       printf "✅ Parsed back to AST: %s\n\n" (ast_to_string (ast_of_prover_defs prog));
+      
+      (* 3 — Turn it into prover definitions and check them *)
+      let extended_lib =
+        match Lambda_gym.Prover.check_definitions primitives prog with
+        | Error msg ->
+            prerr_endline ("❌ Definition check failed: " ^ msg);
+            exit 1
+        | Ok lib -> 
+            printf "✅ Successfully checked %d definition(s)\n" (List.length prog);
+            printf "Library now contains %d definitions\n\n" (List.length lib);
+            lib
+      in
+
+      (* Test that swap is now available in the library *)
+      (match List.find_opt (fun def -> def.name = "swap") extended_lib with
+       | Some swap_def ->
+           printf "Found 'swap' in library with type: %s\n\n" (pp_typ swap_def.typ)
+       | None ->
+           printf "Warning: 'swap' not found in library\n\n");
 
       (* 3 — Exercise the STLC theorem prover *)
       print_endline "STLC Theorem Prover – Exhaustive Search";

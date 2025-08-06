@@ -1,11 +1,35 @@
-/target
-*.exe
-_build/
-*.o
-*.cm[iox]
-*.cmi
-*.cmo
+# === Build output ===
+_build/               # Dune’s default build folder
+_target/              # alternative build directory
+
+# Native/bytecode artifacts
+*.exe                 # Windows executables (or dune exec outputs)
+*.cm[iox]             # .cmi, .cmo, .cmx, .cix
+*.o                   # object files
+*.a                   # archives
+
+# Dune metadata & debugging
 *.cmt
 *.annot
 *.install
-*.opam
+*.cache               # decision caching
+*.sexp                # intermediate sexp outputs
+
+# OPAM / switch state
+*.opam                # OPAM package files
+_opam/                # local switch state
+_opam-local/          # older naming
+
+# Editor/project files
+.merlin               # editor config
+.env                  # Dune-generated env
+*.swp                 # vim swap
+*~                    # backup files
+
+# Vendored / JS artifacts
+node_modules/         # js_of_ocaml projects
+_esy/                 # Esy-managed dependencies
+
+# Misc
+.DS_Store             # macOS Finder metadata
+
